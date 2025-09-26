@@ -52,6 +52,17 @@ const AdminDashboard = ({ user }) => {
       console.error("Error deleting user:", err);
     }
   };
+  const handleMakeAdmin = async (id) => {
+    
+    try {
+      await axios.put(`http://localhost:3000/api/users/${id}`, {
+        withCredentials: true,
+      });
+      setUsers(users.filter((u) => u._id !== id))
+    } catch (error) {
+      console.log("Error in making admin")
+    }
+  }
 
   const handleApprovePost = async (id) => {
     try {
@@ -127,12 +138,21 @@ const AdminDashboard = ({ user }) => {
                     <td className="py-2 px-4 border">{u.email}</td>
                     <td className="py-2 px-4 border capitalize">{u.role}</td>
                     <td className="py-2 px-4 border">
+                      <div className=" d-flex gap-3">
                       <button
                         onClick={() => handleDeleteUser(u._id)}
                         className="bg-red-500 text-white px-3 py-1 rounded-md hover:bg-red-600"
                       >
                         Delete
                       </button>
+
+                      <button
+                        onClick={() => handleMakeAdmin(u._id)}
+                        className="bg-green-500 text-white px-3 py-1 rounded-md hover:bg-green-600"
+                      >
+                        Make Admin
+                      </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -1,5 +1,8 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
+//import PostCard from "../components/PostCard";
+import _ from 'lodash-es';
+
 
 
 
@@ -30,7 +33,9 @@ const Dashboard = ( { user }) => {
   const [selectedCategory, setSelectedCategory ] = useState('');
   const [selectedTags, setSelectedTags ] = useState('');
   const [currentPage, setCurrentPage ] = useState(1);
-  const postsPerPage = 6;
+  const [totalPages, setTotalPages ] = useState(1);
+  const limit = 6;
+  const [commentInputs, setCommentInputs ] = useState({})
   
 
 
@@ -50,6 +55,22 @@ const Dashboard = ( { user }) => {
     )
   );
 };
+/* const groupedPosts = _.groupBy(posts, (post) => post.author?.userName || "Unknown");
+
+ return (
+  <div>
+    {Object.keys(groupedPosts).map((userName) => (
+      <div key={userName} className="mb-6">
+        <h2 className="text-xl font-bold mb-2">{userName}’s Posts</h2>
+        <div className="grid md:grid-cols-2 gap-4">
+          {groupedPosts[userName].map((post) => (
+            <PostCard key={post._id} post={post} />
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+);  */
 
 
   // Fetch categories and tags
@@ -67,32 +88,36 @@ const Dashboard = ( { user }) => {
     fetchCategoriesAndTags();
   }, []);
 
-  const indexOfLastPost = currentPage * postsPerPage;
-  const indexOfFirstPost = indexOfLastPost - postsPerPage;
-  const currentPosts = posts.slice(indexOfFirstPost, indexOfLastPost);
-
-  const totalPages = Math.ceil(posts.length / postsPerPage)
+  
 
 
-  // Fetch posts
-  useEffect(() => {
-    const fetchPosts = async () => {
-      setLoading(true);
-      try {
-        const res = await axios.get("http://localhost:3000/api/posts", {
-         withCredentials: true
-        });
-        setPosts(res.data.data || []);
-        setError("");
-      } catch (err) {
-        console.error(err);
-        setError("Failed to load posts");
-      } finally {
-        setLoading(false);
-      }
-    };
-     fetchPosts();
-  }, []);
+// Fetch Posts
+const fetchPosts = async (page = 1) => {
+  setLoading(true);
+  try {
+    const res = await axios.get(
+      `http://localhost:3000/api/posts/mine?page=${page}&limit=${limit}`,
+      { withCredentials: true }
+    );
+
+    setPosts(res.data.posts);
+    setCurrentPage(res.data.currentPage);
+    setTotalPages(res.data.totalPages);
+    setError("");
+  } catch (err) {
+    console.error("Error fetching user posts:", err);
+    setError("Failed to load posts");
+  } finally {
+    setLoading(false);
+  }
+};
+
+useEffect(() => {
+  fetchPosts(currentPage);
+}, [currentPage]);
+
+
+
 
   // Handle input and select changes
 const handleChange = (e) => {
@@ -266,9 +291,85 @@ const handleUpdatePost = async (e) => {
     }
   };
 
+  const handleLike = async (id) => {
+  try {
+    await axios.put(
+      `http://localhost:3000/api/posts/${id}/like`,
+      {},
+      { withCredentials: true }
+    );
+
+    //  Optimistically update posts
+    setPosts((prevPosts) =>
+      prevPosts.map((post) =>
+        post._id === id
+          ? { ...post, likes: [...post.likes, user._id] } // add current user
+          : post
+      )
+    );
+  } catch (err) {
+    console.error("Error liking post:", err.response?.data || err.message);
+  }
+};
+
+const handleUnlike = async (postId) => {
+  try {
+    await axios.put(
+      `http://localhost:3000/api/posts/${postId}/unlike`,
+      {},
+      { withCredentials: true }
+    );
+
+    
+    setPosts((prevPosts) =>
+      prevPosts.map((post) =>
+        post._id === postId
+          ? { ...post, likes: post.likes.filter((id) => id !== user._id) } // remove current user
+          : post
+      )
+    );
+  } catch (err) {
+    console.error("Error unliking post:", err.response?.data || err.message);
+  }
+};
+
+const toggleLike = async (id, isLiked) => {
+    try {
+      const endpoint = isLiked ? "unlike" : "like";
+      await axios.put(
+        `http://localhost:3000/api/posts/${id}/${endpoint}`,
+        {},
+        { withCredentials: true }
+      );
+
+      //  update likes instantly in UI
+      setPosts((prev) =>
+        prev.map((post) =>
+          post._id === id
+            ? {
+                ...post,
+                likes: isLiked
+                  ? post.likes.filter((id) => id !== user._id) // remove like
+                  : [...post.likes, user._id], // add like
+              }
+            : post
+        )
+      );
+    } catch (err) {
+      console.error("Error toggling like:", err.response?.data || err.message);
+    }
+  };
+
+  // Add a comment
+
+
+
+    // Optimistically update UI
+    
+
   return (
     
-    <div className="p-6 bg-gray-50 min-h-screen">
+ <div className="p-6 bg-gray-50 min-h-screen">
   <h1 className="text-3xl font-bold mb-6">User Dashboard</h1>
 
   {/* Navigation */}
@@ -413,127 +514,131 @@ const handleUpdatePost = async (e) => {
               </option>
             ))}
         </select>
+        
+        <div className="flex gap-2 mt-4">
+        <button className=" rounded bg-red-600"
+          disabled={currentPage == 1}
+          onClick={() => setCurrentPage((prev) => prev - 1)}
+        >
+          Prev
+        </button>
+
+        <span>
+          Page {currentPage} of {totalPages}
+        </span>
+
+        <button className=" rounded bg-green-600"
+          disabled={currentPage == totalPages}
+          onClick={() => setCurrentPage((prev) => prev + 1)}
+        >
+          Next
+        </button>
+      </div>
       </div>
 
-      {/* Posts */}
-      {loading ? (
-        <p>Loading...</p>
-      ) : (
-        <>
-          <div className="grid grid-cols-3 gap-4">
-            {currentPosts.length > 0 ? (
-              currentPosts.map((post) => (
-                <div key={post?._id} className="border p-4 rounded shadow">
-                  <h2 className="font-semibold">
-                    {highlightText(post?.title, searchQuery)}
-                  </h2>
-                  <p>
-                    {highlightText(
-                      post?.content?.substring(0, 100),
-                      searchQuery
-                    )}
-                    ...
-                  </p>
+     
 
-                  <p>
-                    <strong>Category:</strong>{" "}
-                    {highlightText(post?.category?.name || "N/A", searchQuery)}
-                  </p>
-                  <p>
-                    <strong>Tags:</strong>{" "}
-                    {Array.isArray(post.tags) && post.tags.length > 0
-                      ? post.tags.map((t, i) => (
-                          <span key={t._id}>
-                            {highlightText(t.name, searchQuery)}
-                            {i < post.tags.length - 1 && ", "}
-                          </span>
-                        ))
-                      : "N/A"}
-                  </p>
+{/* Posts */}
+{loading ? (
+  <p>Loading...</p>
+) : posts.length > 0 ? (   //  show only user's posts
+  <div className="grid grid-cols-3 gap-4">
+    {posts.map((post) => {
+      const isLiked = post.likes?.includes(user._id); // check if user already liked
 
-                  {post?.mediaUrl && (
-                    <img
-                      src={post.mediaUrl}
-                      alt={post.title}
-                      className="w-64 h-auto rounded"
-                    />
-                  )}
+      return (
+        <div key={post._id} className="border p-4 rounded shadow">
+          {/* Post title & content with highlight */}
+          <h2 className="font-semibold">
+            {highlightText(post?.title, searchQuery)}
+          </h2>
+          <p>{highlightText(post?.content?.substring(0, 100), searchQuery)}...</p>
 
-                  {/* Buttons */}
-                  <div className="flex gap-2 mt-4">
-                    <button
-                      onClick={() => {
-                        setSelectedPost(post);
-                        setShowModal(true);
-                      }}
-                      className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600"
-                    >
-                      Preview
-                    </button>
+          {/* Category */}
+          <p className="mt-2">
+            <strong>Category:</strong>{" "}
+            {highlightText(post?.category?.name || "N/A", searchQuery)}
+          </p>
 
-                    <button
-                      type="button"
-                      onClick={() => handleEditClick(post)}
-                      className="bg-yellow-500 text-white px-3 py-1 rounded hover:bg-yellow-600"
-                    >
-                      Update
-                    </button>
+          {/* Tags */}
+          <p>
+            <strong>Tags:</strong>{" "}
+            {Array.isArray(post.tags) && post.tags.length > 0
+              ? post.tags.map((t, i) => (
+                  <span key={t._id}>
+                    {highlightText(t.name, searchQuery)}
+                    {i < post.tags.length - 1 && ", "}
+                  </span>
+                ))
+              : "N/A"}
+          </p>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePost(post._id)}
-                      className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p>No posts found</p>
-            )}
+          {/* Media */}
+          {post.mediaUrl && (
+            <img
+              src={post.mediaUrl}
+              alt={post.title}
+              className="w-full h-48 object-cover rounded mt-2"
+            />
+          )}
+
+          {/* Action Buttons */}
+          <div className="flex items-center gap-2 mt-4">
+            <button
+              onClick={() => {
+                setSelectedPost(post);
+                setShowModal(true);
+              }}
+              className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600"
+            >
+              Preview
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleEditClick(post)}
+              className="bg-yellow-500 text-white px-3 py-1 rounded hover:bg-yellow-600"
+            >
+              Update
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDeletePost(post._id)}
+              className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
+            >
+              Delete
+            </button>
           </div>
 
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="flex justify-center items-center gap-3 mt-6">
-              <button
-                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                disabled={currentPage === 1}
-                className="px-3 py-1 bg-gray-200 rounded disabled:opacity-50"
-              >
-                Prev
-              </button>
+          {/* Like & Comment Row */}
+          <div className="flex items-center justify-between mt-3 text-sm text-gray-700">
+            {/* Likes */}
+            <button
+              onClick={() => (isLiked ? handleUnlike(post._id) : handleLike(post._id))}
+              className="flex items-center gap-1 hover:underline"
+            >
+              👍 {post.likes?.length || 0}
+            </button>
 
-              {Array.from({ length: totalPages }, (_, i) => (
-                <button
-                  key={i + 1}
-                  onClick={() => setCurrentPage(i + 1)}
-                  className={`px-3 py-1 rounded ${
-                    currentPage === i + 1
-                      ? "bg-blue-500 text-white"
-                      : "bg-gray-200 hover:bg-gray-300"
-                  }`}
-                >
-                  {i + 1}
-                </button>
-              ))}
+            {/* Comment Button */}
+            <button
+              onClick={() => handleOpenComments(post)}
+              className="text-blue-600 hover:underline"
+            >
+              💬 {post.comments?.length || 0} Comments
+            </button>
+          </div>
+        </div>
+      );
+    })}
+  </div>
+) : (
+  <p>No posts found</p>
+)}
 
-              <button
-                onClick={() =>
-                  setCurrentPage((prev) => Math.min(prev + 1, totalPages))
-                }
-                disabled={currentPage === totalPages}
-                className="px-3 py-1 bg-gray-200 rounded disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  )}
+          
+          
 
   {/* Modal */}
   {showModal && selectedPost && (
@@ -705,16 +810,21 @@ const handleUpdatePost = async (e) => {
       </div>
     </div>
   )}
-</div>
-
-
 
   
+</div>
+  )    
 
-
-
-
-
-  )
 }
+
+  
+</div>
+)
+} 
+
+
+      
+
+
+
 export default Dashboard;
