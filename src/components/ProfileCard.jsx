@@ -1,7 +1,7 @@
-const ProfileCard = ({ user, logout }) => {
+const ProfileCard = ({ user, logout, onEdit }) => {
   return (
     <div className="bg-white shadow-md rounded p-6">
-      <h2 className="text-xl font-semibold mb-4">Profile Information</h2>
+      
 
       <p>
         <strong>User Name:</strong> {user.userName}
@@ -13,15 +13,25 @@ const ProfileCard = ({ user, logout }) => {
         <strong>Role:</strong> {user.role}
       </p>
 
-      <button
-        onClick={logout}
-        className="mt-4 bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600"
-      >
-        Logout
-      </button>
+      <div className="flex gap-3 mt-4">
+        <button
+          onClick={logout}
+          className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600"
+        >
+          Logout
+        </button>
+
+        <button
+          onClick={onEdit}
+          className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
+        >
+          Edit Profile
+        </button>
+      </div>
     </div>
   );
 };
 
 export default ProfileCard;
+
 

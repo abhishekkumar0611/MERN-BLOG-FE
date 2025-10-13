@@ -6,16 +6,20 @@ const AdminDashboard = ({ user }) => {
   const [posts, setPosts] = useState([]);
   const [activeTab, setActiveTab] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [commentsMap, setCommentsMap] = useState({});
 
   useEffect(() => {
     if (user?.role === "admin") {
       fetchUsers();
-      fetchPosts();
+      fetchPosts(currentPage);
     } else {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, currentPage]);
 
+  // Fetch users
   const fetchUsers = async () => {
     try {
       const res = await axios.get("http://localhost:3000/api/users", {
@@ -27,22 +31,34 @@ const AdminDashboard = ({ user }) => {
     }
   };
 
-  const fetchPosts = async () => {
+  // Fetch posts with pagination
+  const fetchPosts = async (page = 1) => {
     try {
-      const res = await axios.get("http://localhost:3000/api/posts", {
-        withCredentials: true,
+      const res = await axios.get(
+        `http://localhost:3000/api/posts?page=${page}&limit=5`,
+        { withCredentials: true }
+      );
+      setPosts(res.data.posts || []);
+      setCurrentPage(res.data.currentPage);
+      setTotalPages(res.data.totalPages);
+
+      const map = {};
+      fetchPosts.forEach((post) => {
+        map[post._id] = post.comments || [];
+    
       });
-      setPosts(res.data.data || res.data || []);
-    } catch (err) {
+      setCommentsMap(map);
+      
+    } catch (err) { 
       console.error("Error fetching posts:", err);
     } finally {
       setLoading(false);
     }
   };
 
+  // Delete user
   const handleDeleteUser = async (id) => {
     if (!window.confirm("Are you sure you want to delete this user?")) return;
-
     try {
       await axios.delete(`http://localhost:3000/api/users/${id}`, {
         withCredentials: true,
@@ -52,18 +68,25 @@ const AdminDashboard = ({ user }) => {
       console.error("Error deleting user:", err);
     }
   };
-  const handleMakeAdmin = async (id) => {
-    
-    try {
-      await axios.put(`http://localhost:3000/api/users/${id}`, {
-        withCredentials: true,
-      });
-      setUsers(users.filter((u) => u._id !== id))
-    } catch (error) {
-      console.log("Error in making admin")
-    }
-  }
 
+  // Make admin
+  const handleMakeAdmin = async (id) => {
+    try {
+      const { data } = await axios.put(
+        `http://localhost:3000/api/users/${id}/make-admin`,
+        {},
+        { withCredentials: true }
+      );
+      // update role in state instead of removing user
+      setUsers((prev) =>
+        prev.map((u) => (u._id === id ? { ...u, role: "admin" } : u))
+      );
+    } catch (err) {
+      console.error("Error in making admin:", err);
+    }
+  };
+
+  // Approve post
   const handleApprovePost = async (id) => {
     try {
       const res = await axios.put(
@@ -77,9 +100,9 @@ const AdminDashboard = ({ user }) => {
     }
   };
 
+  // Delete post
   const handleDeletePost = async (id) => {
     if (!window.confirm("Are you sure you want to delete this post?")) return;
-
     try {
       await axios.delete(`http://localhost:3000/api/posts/${id}`, {
         withCredentials: true,
@@ -87,6 +110,23 @@ const AdminDashboard = ({ user }) => {
       setPosts(posts.filter((p) => p._id !== id));
     } catch (err) {
       console.error("Error deleting post:", err);
+    }
+  };
+
+  // Delete comment
+  const deleteComment = async (postId, id) => {
+    try {
+      const { data } = await axios.delete(
+        `http://localhost:3000/api/comments/${id}`,
+        { withCredentials: true }
+      );
+      setPosts((prev) =>
+        prev.map((p) =>
+          p._id === postId ? { ...p, comments: data.comments } : p
+        )
+      );
+    } catch (err) {
+      console.error("Error deleting comment:", err);
     }
   };
 
@@ -116,6 +156,7 @@ const AdminDashboard = ({ user }) => {
         </button>
       </div>
 
+      {/* Users tab */}
       {activeTab === "users" && (
         <div className="bg-white p-6 rounded-lg shadow-md">
           <h2 className="text-xl font-semibold mb-4">Users List</h2>
@@ -138,20 +179,21 @@ const AdminDashboard = ({ user }) => {
                     <td className="py-2 px-4 border">{u.email}</td>
                     <td className="py-2 px-4 border capitalize">{u.role}</td>
                     <td className="py-2 px-4 border">
-                      <div className=" d-flex gap-3">
-                      <button
-                        onClick={() => handleDeleteUser(u._id)}
-                        className="bg-red-500 text-white px-3 py-1 rounded-md hover:bg-red-600"
-                      >
-                        Delete
-                      </button>
-
-                      <button
-                        onClick={() => handleMakeAdmin(u._id)}
-                        className="bg-green-500 text-white px-3 py-1 rounded-md hover:bg-green-600"
-                      >
-                        Make Admin
-                      </button>
+                      <div className="flex gap-3 justify-center">
+                        <button
+                          onClick={() => handleDeleteUser(u._id)}
+                          className="bg-red-500 text-white px-3 py-1 rounded-md hover:bg-red-600"
+                        >
+                          Delete
+                        </button>
+                        {u.role !== "admin" && (
+                          <button
+                            onClick={() => handleMakeAdmin(u._id)}
+                            className="bg-green-500 text-white px-3 py-1 rounded-md hover:bg-green-600"
+                          >
+                            Make Admin
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -162,40 +204,112 @@ const AdminDashboard = ({ user }) => {
         </div>
       )}
 
+      {/* Manage Posts */}
       {activeTab === "posts" && (
         <div className="bg-white p-6 rounded-lg shadow-md">
           <h2 className="text-xl font-semibold mb-4">Posts List</h2>
           {posts.length === 0 ? (
             <p>No posts found.</p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {posts.map((p) => (
-                <li
-                  key={p._id}
-                  className="border p-3 rounded-md flex justify-between items-start"
-                >
-                  <div>
-                    <strong>{p.title}</strong>
-                    <p className="text-gray-600">{p.content}</p>
+                <li key={p._id} className="border p-4 rounded-md bg-gray-50">
+                  {/* Post Info */}
+                  <div className="flex justify-between items-start mb-3">
+                    <div>
+                      <strong className="block text-lg">{p.title}</strong>
+                      <p className="text-gray-600 text-sm">{p.content}</p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        Author: {p.author?.userName} 
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleApprovePost(p._id)}
+                        className="bg-green-500 text-white px-3 py-1 rounded-md hover:bg-green-600 text-sm"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        onClick={() => handleDeletePost(p._id)}
+                        className="bg-red-500 text-white px-3 py-1 rounded-md hover:bg-red-600 text-sm"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleApprovePost(p._id)}
-                      className="bg-green-500 text-white px-3 py-1 rounded-md hover:bg-green-600"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => handleDeletePost(p._id)}
-                      className="bg-red-500 text-white px-3 py-1 rounded-md hover:bg-red-600"
-                    >
-                      Delete
-                    </button>
+
+                  {/* Likes & Comments Count */}
+                  <div className="flex justify-between text-sm text-gray-700 mb-2">
+                    <span>👍 {p.likes?.length || 0}</span>
+                    <span>💬 {p.comments?.length || 0} Comments</span>
+                  </div>
+
+                  {/* Comments Section */}
+                  <div className="border-t pt-2">
+                    <h4 className="font-medium text-sm text-gray-700">
+                      Comments:
+                    </h4>
+
+                    {p.comments && p.comments.length > 0 ? (
+                      <ul className="space-y-2 mt-2">
+                        {p.comments.map((c) => (
+                          <li
+                            key={c._id}
+                            className="flex justify-between items-center bg-gray-50 px-3 py-2 rounded shadow-sm"
+                          >
+                            <div>
+                              <p className="text-sm">{c.text}</p>
+                              <p className="text-xs text-gray-500">
+                                By {c.userId?.userName || "Unknown"}
+                              </p>
+                            </div>
+
+                            {/* Show delete option only to admin or the comment owner */}
+                            {user &&
+                              (c.userId?._id === user._id ||
+                                user.role === "admin" ) && (
+                                <button
+                                  onClick={() => deleteComment(p._id, c._id)}
+                                  className="text-red-500 hover:underline text-xs"
+                                >
+                                  Delete
+                                </button>
+                              )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-gray-500 mt-2">
+                        No comments yet.
+                      </p>
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
+
+          {/* Pagination */}
+          <div className="flex justify-center mt-4 gap-2">
+            <button
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((p) => p - 1)}
+              className="px-3 py-1 border bg-blue-500 rounded disabled:opacity-50"
+            >
+              Prev
+            </button>
+            <span className="px-3 py-1">
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage((p) => p + 1)}
+              className="px-3 py-1 border bg-red-500 rounded disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
     </div>
